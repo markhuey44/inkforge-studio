@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Studio Admin | Inkforge Studio</title>
+<meta name="description" content="Inkforge Studio admin area for managing portfolio projects and reading inquiry messages.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="assets/images/logo-emblem.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+<a class="skip-link" href="#adminMain">Skip to admin content</a>
+
+<!-- Login view -->
+<section id="loginView" class="admin-login">
+  <div class="admin-login-card">
+    <img class="admin-login-logo" src="assets/images/logo.png" alt="Inkforge Studio">
+    <div class="eyebrow center">Studio Admin</div>
+    <h1>Welcome back</h1>
+    <p>Sign in to manage portfolio projects and read messages from authors.</p>
+    <form id="loginForm">
+      <div class="field">
+        <label for="adminPassword">Password</label>
+        <input type="password" id="adminPassword" autocomplete="current-password" placeholder="Enter admin password">
+        <p class="err" id="loginError" role="alert" style="display:block"></p>
+      </div>
+      <button type="submit" class="btn btn-dark" style="width:100%;margin-top:20px">Sign In to Admin</button>
+    </form>
+    <p class="hint" style="margin-top:18px">Preview password for this demonstration build: <strong>inkforge-admin</strong><br>Please change this before real deployment and connect proper server authentication. See the README.</p>
+    <p style="margin-top:16px"><a class="link-arrow" href="index.html">← Back to Website</a></p>
+  </div>
+</section>
+
+<!-- Dashboard view -->
+<div id="dashboardView" hidden>
+  <div class="admin-top">
+    <div class="container admin-top-inner">
+      <div class="admin-brand">
+        <img src="assets/images/logo-emblem.png" alt="" class="admin-brand-mark">
+        <div><strong>Inkforge Studio</strong><span>Admin Dashboard</span></div>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <a class="btn btn-small btn-top" href="index.html">View Website</a>
+        <button type="button" class="btn btn-small btn-bronze" id="logoutBtn">Log Out</button>
+      </div>
+    </div>
+  </div>
+
+  <main id="adminMain" class="container" style="padding:44px 0 90px">
+    <div class="eyebrow">Dashboard</div>
+    <h1 class="admin-h1">Portfolio and messages, in one place.</h1>
+
+    <div class="admin-stats">
+      <div class="admin-stat"><span id="statProjects">0</span><p>Portfolio Projects</p></div>
+      <div class="admin-stat"><span id="statMessages">0</span><p>Total Messages</p></div>
+      <div class="admin-stat"><span id="statUnread">0</span><p>Unread Messages</p></div>
+    </div>
+
+    <div class="note-box" style="margin-bottom:44px"><strong>How this admin works:</strong> When the site runs on its Render server, signing in and all changes here use the server directly — portfolios and messages are saved on the server. When the site is only viewed as static preview files, the admin falls back to this browser only, so you can test everything safely. Deployment steps are documented in the project README.</div>
+
+    <section class="admin-section">
+      <div class="section-head" style="margin-bottom:28px">
+        <div class="eyebrow">Portfolio Manager</div>
+        <h2 id="projectFormHeading">Add a Portfolio Project</h2>
+        <p class="lead">Fill in the details, save, and the project appears in the portfolio. Use Edit on any project below to change it, or Delete to remove it.</p>
+      </div>
+
+      <form id="projectForm" class="admin-card">
+        <div class="form-grid">
+          <div class="field"><label for="f_title">Project Title *</label><input type="text" id="f_title" placeholder="e.g. Stillwater Grace"></div>
+          <div class="field"><label for="f_genre">Genre</label>
+            <select id="f_genre">
+              <option value="christian-fiction|Christian Fiction">Christian Fiction</option>
+              <option value="nonfiction|Nonfiction">Nonfiction</option>
+              <option value="memoir|Memoir">Memoir</option>
+              <option value="children|Children's Picture Books">Children's Picture Books</option>
+              <option value="romance|Romance">Romance</option>
+              <option value="fantasy|Fantasy">Fantasy</option>
+              <option value="poetry|Poetry">Poetry</option>
+              <option value="devotional|Devotionals">Devotionals</option>
+              <option value="journal-workbook|Journals and Workbooks">Journals and Workbooks</option>
+            </select></div>
+          <div class="field"><label for="f_services">Services Provided (comma separated)</label><input type="text" id="f_services" placeholder="e.g. Developmental Editing, Cover Design"></div>
+          <div class="field"><label for="f_status">Project Status</label>
+            <select id="f_status">
+              <option>Concept project</option>
+              <option>Client project (shared with permission)</option>
+            </select></div>
+          <div class="field"><label for="f_coverclass">Cover Theme</label>
+            <select id="f_coverclass">
+              <option value="cover-1">Deep Forest Green</option>
+              <option value="cover-2">Terracotta</option>
+              <option value="cover-3">Midnight Navy</option>
+              <option value="cover-4">Antique Bronze</option>
+              <option value="cover-5">Warm Ivory</option>
+              <option value="cover-6">Soft Clay</option>
+              <option value="cover-7">Sage Green</option>
+              <option value="cover-8">Parchment</option>
+              <option value="cover-9">Plum</option>
+            </select></div>
+          <div class="field"><label for="f_covertop">Cover Top Line</label><input type="text" id="f_covertop" placeholder="e.g. A Novel of Faith and Renewal"></div>
+          <div class="field"><label for="f_covertitle">Cover Title</label><input type="text" id="f_covertitle" placeholder="Defaults to the project title"></div>
+          <div class="field"><label for="f_interior">Interior Note</label><input type="text" id="f_interior" placeholder="One sentence about the interior design"></div>
+          <div class="field full"><label for="f_short">Short Description (listing)</label><textarea id="f_short" style="min-height:80px" placeholder="Shown on portfolio cards"></textarea></div>
+          <div class="field full"><label for="f_long">Full Project Description</label><textarea id="f_long" placeholder="Shown on the project page"></textarea></div>
+          <div class="field"><label for="f_deliverables">Deliverables (one per line)</label><textarea id="f_deliverables" style="min-height:100px"></textarea></div>
+          <div class="field"><label for="f_before">Before (one per line)</label><textarea id="f_before" style="min-height:100px"></textarea></div>
+          <div class="field full"><label for="f_after">After (one per line)</label><textarea id="f_after" style="min-height:100px"></textarea></div>
+        </div>
+        <p class="hint" id="projectFormMsg" role="status" style="margin-top:16px;color:var(--forest)"></p>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px">
+          <button type="submit" class="btn btn-dark">Save Project</button>
+          <button type="button" class="btn" id="cancelEditBtn" hidden>Cancel Edit</button>
+        </div>
+      </form>
+
+      <div style="display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 18px">
+        <button type="button" class="btn btn-small" id="exportBtn">Export Portfolio Data (JSON)</button>
+        <button type="button" class="btn btn-small btn-danger-outline" id="resetProjectsBtn">Reset to Website Defaults</button>
+      </div>
+      <div id="projectList" class="admin-list"></div>
+    </section>
+
+    <section class="admin-section">
+      <div class="section-head" style="margin-bottom:28px">
+        <div class="eyebrow">Message Inbox</div>
+        <h2>Inquiries from authors</h2>
+        <p class="lead">Messages sent through the project inquiry form collect here so nothing is lost.</p>
+      </div>
+      <div id="messageList" class="admin-list"></div>
+      <div id="messageDetail" class="admin-card" hidden style="margin-top:26px">
+        <h3 style="margin-bottom:14px">Message Details</h3>
+        <pre id="messageDetailText" class="admin-pre"></pre>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:20px">
+          <a class="btn btn-dark btn-small" id="replyMailBtn" href="#">Reply by Email</a>
+          <button type="button" class="btn btn-small" id="markReadBtn">Mark Read / Unread</button>
+          <button type="button" class="btn btn-small btn-danger-outline" id="deleteMsgBtn">Delete Message</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="assets/js/data.js"></script>
+<script src="assets/js/admin.js"></script>
+</body>
+</html>

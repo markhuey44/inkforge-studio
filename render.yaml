@@ -1,0 +1,33 @@
+# Render Blueprint for Inkforge Studio
+# Create the service from this file in the Render Dashboard:
+# New > Blueprint, then connect this repository.
+services:
+  - type: web
+    name: inkforge-studio
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: DATA_DIR
+        value: /var/data
+      - key: EMAIL_TO
+        value: inkforgestudio07@gmail.com
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURE
+        value: "false"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        value: Inkforge Studio Website <no-reply@inkforgestudio.com>
