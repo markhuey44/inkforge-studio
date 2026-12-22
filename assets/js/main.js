@@ -62,9 +62,9 @@
       '<div class="cover-bottom">Inkforge Studio · Concept</div></div>';
   }
   function projectCard(p) {
-    return '<article class="book-card"><a href="project-' + p.slug + '.html" aria-label="View project: ' + p.title + '">' +
+    return '<article class="book-card"><a href="portfolio-project.html?project=' + p.slug + '" aria-label="View project: ' + p.title + '">' +
       coverHTML(p) + '</a><div class="book-meta"><div class="genre">' + p.genreLabel + '</div>' +
-      '<h3><a href="project-' + p.slug + '.html">' + p.title + '</a></h3><p>' + p.short + '</p>' +
+      '<h3><a href="portfolio-project.html?project=' + p.slug + '">' + p.title + '</a></h3><p>' + p.short + '</p>' +
       '<span class="concept-tag">' + p.status + '</span></div></article>';
   }
 
@@ -98,8 +98,7 @@
     portfolioRender = renderPortfolio;
     document.querySelectorAll(".chip[data-filter]").forEach(function (chip) {
       chip.addEventListener("click", function () {
-        portfolioRender = renderPortfolio;
-    document.querySelectorAll(".chip[data-filter]").forEach(function (c) { c.classList.remove("active"); });
+        document.querySelectorAll(".chip[data-filter]").forEach(function (c) { c.classList.remove("active"); });
         chip.classList.add("active");
         currentFilter = chip.getAttribute("data-filter");
         renderPortfolio();
@@ -113,8 +112,10 @@
   /* ---------- Portfolio project detail ---------- */
   var detail = document.getElementById("projectDetail");
   if (detail) {
-    var slug = new URLSearchParams(location.search).get("project") || "";
+    var pathMatch = location.pathname.match(/project-([^/.]+)\.html/);
+    var slug = new URLSearchParams(location.search).get("project") || (pathMatch ? pathMatch[1] : "");
     var p = DATA.projects.filter(function (x) { return x.slug === slug; })[0] || DATA.projects[0];
+    var renderDetail = function () {
     document.title = p.title + " | Inkforge Studio";
     var inquiryHref = "contact.html?genre=" + encodeURIComponent(p.genreLabel) + "&book=" + encodeURIComponent(p.title);
     var attachHTML = "";
@@ -138,9 +139,9 @@
       '<div><div class="eyebrow">' + p.genreLabel + '</div><h1 style="margin:16px 0 14px">' + p.title + '</h1>' +
       '<p class="lead">' + p.long + '</p>' +
       '<h3 class="mt" style="margin-top:30px">Services provided</h3><ul class="tick-list">' +
-      p.services.map(function (s) { return "<li>" + s + "</li>"; }).join("") + '</ul>' +
+      (p.services || []).map(function (s) { return "<li>" + s + "</li>"; }).join("") + '</ul>' +
       '<h3 style="margin-top:30px">What was delivered</h3><ul class="tick-list">' +
-      p.deliverables.map(function (s) { return "<li>" + s + "</li>"; }).join("") + '</ul>' +
+      (p.deliverables || []).map(function (s) { return "<li>" + s + "</li>"; }).join("") + '</ul>' +
       '<span class="concept-tag" style="margin-top:22px">' + p.status + '</span>' +
       '<div style="margin-top:28px;display:flex;gap:14px;flex-wrap:wrap"><a class="btn btn-dark" href="' + inquiryHref + '">Start a Similar Project</a>' +
       '<a class="btn" href="portfolio.html">Back to Portfolio</a></div></div></div>' +
@@ -149,8 +150,18 @@
       '<div><h4>Body Pages</h4><div class="text-lines"></div></div></div>' +
       '<p class="hint mt">Interior shown as a typographic concept preview.</p></div></section>' +
       '<section style="padding-bottom:100px"><div class="container"><div class="section-head"><div class="eyebrow">Before and After</div><h2 style="margin-top:16px">What changed</h2></div>' +
-      '<div class="ba"><div class="ba-box before"><h3>Before</h3><ul>' + p.before.map(function (s) { return "<li>" + s + "</li>"; }).join("") + '</ul></div>' +
-      '<div class="ba-box"><h3>After</h3><ul>' + p.after.map(function (s) { return "<li>" + s + "</li>"; }).join("") + '</ul></div></div></div></section>';
+      '<div class="ba"><div class="ba-box before"><h3>Before</h3><ul>' + (p.before || []).map(function (s) { return "<li>" + s + "</li>"; }).join("") + '</ul></div>' +
+      '<div class="ba-box"><h3>After</h3><ul>' + (p.after || []).map(function (s) { return "<li>" + s + "</li>"; }).join("") + '</ul></div></div></div></section>';
+    };
+    renderDetail();
+    fetch("/api/projects", { headers: { "Accept": "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error("no api"); return r.json(); })
+      .then(function (projects) {
+        var found = null;
+        projects.forEach(function (x) { if (x.slug === slug) found = x; });
+        if (found) { p = found; renderDetail(); }
+      })
+      .catch(function () { /* static preview keeps the built-in rendering */ });
   }
 
   /* ---------- Insights listing ---------- */
@@ -189,7 +200,8 @@
   /* ---------- Article detail ---------- */
   var articleDetail = document.getElementById("articleDetail");
   if (articleDetail) {
-    var aslug = new URLSearchParams(location.search).get("article") || "";
+    var articlePathMatch = location.pathname.match(/article-([^/.]+)\.html/);
+    var aslug = new URLSearchParams(location.search).get("article") || (articlePathMatch ? articlePathMatch[1] : "");
     var art = DATA.articles.filter(function (x) { return x.slug === aslug; })[0] || DATA.articles[0];
     document.title = art.title + " | Inkforge Studio";
     var body = art.sections.map(function (s) {
@@ -217,7 +229,7 @@
   function renderRelatedCards() {
     document.querySelectorAll("[data-portfolio-card]").forEach(function (card) {
     var rp = DATA.projects.filter(function (x) { return x.slug === card.getAttribute("data-portfolio-card"); })[0];
-    if (rp) card.innerHTML = '<a href="project-' + rp.slug + '.html" aria-label="View project: ' + rp.title + '">' + coverHTML(rp) + '</a><div class="book-meta"><div class="genre">' + rp.genreLabel + '</div><h3><a href="project-' + rp.slug + '.html">' + rp.title + '</a></h3><p>' + rp.short + '</p><span class="concept-tag">' + rp.status + '</span></div>';
+    if (rp) card.innerHTML = '<a href="portfolio-project.html?project=' + rp.slug + '" aria-label="View project: ' + rp.title + '">' + coverHTML(rp) + '</a><div class="book-meta"><div class="genre">' + rp.genreLabel + '</div><h3><a href="portfolio-project.html?project=' + rp.slug + '">' + rp.title + '</a></h3><p>' + rp.short + '</p><span class="concept-tag">' + rp.status + '</span></div>';
     });
   }
   renderRelatedCards();
