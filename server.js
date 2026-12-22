@@ -457,6 +457,20 @@ function serveStatic(req, res, pathname) {
   }
   fs.stat(filePath, (err, stats) => {
     if (err || !stats.isFile()) {
+      let shell = null;
+      if (/^\/project-[^/]+\.html$/.test(urlPath)) shell = path.join(ROOT, "portfolio-project.html");
+      else if (/^\/article-[^/]+\.html$/.test(urlPath)) shell = path.join(ROOT, "article.html");
+      if (shell) {
+        const shellFile = shell;
+        return fs.stat(shellFile, (shellErr, shellStats) => {
+          if (shellErr || !shellStats.isFile()) {
+            res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+            return res.end("Not found");
+          }
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
+          fs.createReadStream(shellFile).pipe(res);
+        });
+      }
       const notFound = path.join(ROOT, "404.html");
       res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
       return fs.createReadStream(notFound).pipe(res);
