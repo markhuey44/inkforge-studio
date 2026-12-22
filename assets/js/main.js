@@ -55,7 +55,8 @@
 
   /* ---------- Book cover markup ---------- */
   function coverHTML(p) {
-    return '<div class="book-cover ' + p.coverClass + '">' +
+    var imgTag = p.coverImageUrl ? '<img class="cover-img" src="' + p.coverImageUrl + '" alt="">' : '';
+    return '<div class="book-cover ' + p.coverClass + '">' + imgTag +
       '<div class="cover-top">' + p.coverTop + '</div>' +
       '<div><div class="cover-title">' + p.coverTitle + '</div></div>' +
       '<div class="cover-bottom">Inkforge Studio · Concept</div></div>';
@@ -110,6 +111,19 @@
     var p = DATA.projects.filter(function (x) { return x.slug === slug; })[0] || DATA.projects[0];
     document.title = p.title + " | Inkforge Studio";
     var inquiryHref = "contact.html?genre=" + encodeURIComponent(p.genreLabel) + "&book=" + encodeURIComponent(p.title);
+    var attachHTML = "";
+    if (p.attachments && p.attachments.length) {
+      var attachItems = p.attachments.map(function (a) {
+        var url = a.url || "";
+        var isVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url) || String(a.mime || "").indexOf("video") === 0;
+        var isImage = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url) || String(a.mime || "").indexOf("image") === 0;
+        var inner = isVideo ? '<video controls src="' + url + '"></video>'
+          : isImage ? '<img src="' + url + '" alt="">'
+          : '<p><a href="' + url + '" target="_blank" rel="noopener">Open or download file</a></p>';
+        return '<div class="attachment-item"><h3>' + (a.name || "Uploaded file") + '</h3>' + inner + '</div>';
+      }).join("");
+      attachHTML = '<section class="section-tight" style="background:var(--paper);border-top:1px solid var(--line)"><div class="container"><div class="section-head"><div class="eyebrow">Book Files</div><h2 style="margin-top:16px">Sample pages, trailers, and more</h2></div><div class="attachments">' + attachItems + '</div></div></section>';
+    }
     detail.innerHTML =
       '<nav class="crumbs container" style="padding-top:44px"><a href="portfolio.html">Portfolio</a><span>/</span>' + p.genreLabel +
       '<div class="project-layout container" style="padding:18px 0 0">' +
@@ -124,7 +138,7 @@
       '<span class="concept-tag" style="margin-top:22px">' + p.status + '</span>' +
       '<div style="margin-top:28px;display:flex;gap:14px;flex-wrap:wrap"><a class="btn btn-dark" href="' + inquiryHref + '">Start a Similar Project</a>' +
       '<a class="btn" href="portfolio.html">Back to Portfolio</a></div></div></div>' +
-      '<section class="section"><div class="container"><div class="section-head"><div class="eyebrow">Interior Preview</div><h2 style="margin-top:16px">How the pages feel</h2><p class="lead">' + p.interiorNote + '</p></div>' +
+      attachHTML + '<section class="section"><div class="container"><div class="section-head"><div class="eyebrow">Interior Preview</div><h2 style="margin-top:16px">How the pages feel</h2><p class="lead">' + p.interiorNote + '</p></div>' +
       '<div class="interior-preview"><div><h4>Chapter Opening</h4><div class="text-lines"></div></div>' +
       '<div><h4>Body Pages</h4><div class="text-lines"></div></div></div>' +
       '<p class="hint mt">Interior shown as a typographic concept preview.</p></div></section>' +

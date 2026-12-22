@@ -35,6 +35,33 @@
     return String(text || "project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
   }
 
+  function readFileDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(new Error("Could not read " + file.name)); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadOne(file) {
+    var dataUrl = await readFileDataUrl(file);
+    if (mode === "api") {
+      var r = await apiFetch("/api/admin/uploads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: file.name, type: file.type, data: dataUrl })
+      });
+      var result = await r.json().catch(function () { return {}; });
+      if (!r.ok) throw new Error(result.error || ("Upload failed for " + file.name));
+      return result;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      throw new Error("Preview mode can only store files up to 2MB (" + file.name + "). On the live server up to 25MB is allowed.");
+    }
+    return { url: dataUrl, name: file.name, size: file.size, mime: file.type };
+  }
+
   /* ---------- Local (preview) storage ---------- */
   function loadLocalProjects() {
     var saved = localStorage.getItem(PROJECTS_KEY);
@@ -224,6 +251,13 @@
     setField("f_deliverables", (p.deliverables || []).join("\n"));
     setField("f_before", (p.before || []).join("\n"));
     setField("f_after", (p.after || []).join("\n"));
+    var note = document.getElementById("existingFilesNote");
+    if (note) {
+      var parts = [];
+      parts.push(p.coverImageUrl ? "Cover image: uploaded file is set. Choosing a new cover file above will replace it." : "Cover image: none uploaded yet (color cover is used).");
+      parts.push(p.attachments && p.attachments.length ? "Book files already attached: " + p.attachments.map(function (a) { return a.name; }).join(", ") + ". New files chosen below will be added to these." : "Book files: none attached yet.");
+      note.textContent = parts.join(" ");
+    }
     var heading = document.getElementById("projectFormHeading");
     if (heading) heading.textContent = "Edit Project";
     var cancel = document.getElementById("cancelEditBtn");
@@ -234,6 +268,8 @@
 
   function resetForm() {
     editingSlug = "";
+    var noteEl = document.getElementById("existingFilesNote");
+    if (noteEl) noteEl.textContent = "";
     var form = document.getElementById("projectForm");
     if (form) form.reset();
     var heading = document.getElementById("projectFormHeading");
@@ -269,6 +305,25 @@
     var msg = document.getElementById("projectFormMsg");
     if (!title) { if (msg) msg.textContent = "Please give the project a title."; return; }
     var genreParts = field("f_genre").split("|");
+    var existingProject = editingSlug ? getProjects().filter(function (x) { return x.slug === editingSlug; })[0] : null;
+    var coverImageUrl = existingProject && existingProject.coverImageUrl ? existingProject.coverImageUrl : "";
+    var attachments = existingProject && existingProject.attachments ? existingProject.attachments.slice() : [];
+    try {
+      var coverInput = document.getElementById("f_coverfile");
+      if (coverInput && coverInput.files && coverInput.files.length) {
+        var coverUp = await uploadOne(coverInput.files[0]);
+        coverImageUrl = coverUp.url;
+      }
+      var filesInput = document.getElementById("f_files");
+      if (filesInput && filesInput.files && filesInput.files.length) {
+        for (var fi = 0; fi < filesInput.files.length; fi++) {
+          attachments.push(await uploadOne(filesInput.files[fi]));
+        }
+      }
+    } catch (uploadErr) {
+      if (msg) msg.textContent = uploadErr.message || "Upload failed. Please try again.";
+      return;
+    }
     var record = {
       title: title,
       genre: genreParts[0] || "nonfiction",
@@ -283,7 +338,9 @@
       deliverables: lines(field("f_deliverables")),
       interiorNote: field("f_interior").trim(),
       before: lines(field("f_before")),
-      after: lines(field("f_after"))
+      after: lines(field("f_after")),
+      coverImageUrl: coverImageUrl,
+      attachments: attachments
     };
     if (mode === "api") {
       var url = editingSlug ? "/api/admin/projects/" + encodeURIComponent(editingSlug) : "/api/admin/projects";
