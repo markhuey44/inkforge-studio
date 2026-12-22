@@ -62,6 +62,15 @@
     return { url: dataUrl, name: file.name, size: file.size, mime: file.type };
   }
 
+  var coverInputEl = document.getElementById("f_coverfile");
+  if (coverInputEl) coverInputEl.addEventListener("change", function () {
+    var prev = document.getElementById("coverPreview");
+    if (prev && coverInputEl.files && coverInputEl.files.length) {
+      prev.src = URL.createObjectURL(coverInputEl.files[0]);
+      prev.hidden = false;
+    }
+  });
+
   /* ---------- Local (preview) storage ---------- */
   function loadLocalProjects() {
     var saved = localStorage.getItem(PROJECTS_KEY);
@@ -192,7 +201,8 @@
       return;
     }
     list.innerHTML = projects.map(function (p) {
-      return '<div class="admin-row"><div><strong>' + esc(p.title) + '</strong>' +
+      var thumb = p.coverImageUrl ? '<img class="admin-thumb" src="' + esc(p.coverImageUrl) + '" alt="">' : '';
+      return '<div class="admin-row">' + thumb + '<div><strong>' + esc(p.title) + '</strong>' +
         '<span class="admin-row-meta">' + esc(p.genreLabel || p.genre || "") + ' · ' + esc(p.status || "") + '</span></div>' +
         '<div class="admin-row-actions">' +
         '<button type="button" class="btn btn-small" data-edit="' + esc(p.slug) + '">Edit</button> ' +
@@ -259,6 +269,11 @@
       note.textContent = parts.join(" ");
     }
     var heading = document.getElementById("projectFormHeading");
+    var prevEdit = document.getElementById("coverPreview");
+    if (prevEdit) {
+      if (p.coverImageUrl) { prevEdit.src = p.coverImageUrl; prevEdit.hidden = false; }
+      else { prevEdit.hidden = true; prevEdit.removeAttribute("src"); }
+    }
     if (heading) heading.textContent = "Edit Project";
     var cancel = document.getElementById("cancelEditBtn");
     if (cancel) cancel.hidden = false;
@@ -270,6 +285,8 @@
     editingSlug = "";
     var noteEl = document.getElementById("existingFilesNote");
     if (noteEl) noteEl.textContent = "";
+    var prevReset = document.getElementById("coverPreview");
+    if (prevReset) { prevReset.hidden = true; prevReset.removeAttribute("src"); }
     var form = document.getElementById("projectForm");
     if (form) form.reset();
     var heading = document.getElementById("projectFormHeading");

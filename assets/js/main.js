@@ -69,13 +69,17 @@
   }
 
   /* ---------- Featured portfolio on the home page ---------- */
-  var featured = document.getElementById("featuredGrid");
-  if (featured) {
-    var picks = ["stillwater-grace", "milo-finds-the-moon", "poems-for-the-quiet-hours"];
-    featured.innerHTML = DATA.projects.filter(function (p) { return picks.indexOf(p.slug) > -1; }).map(projectCard).join("");
-  }
+  var renderFeatured = function () {
+    var featured = document.getElementById("featuredGrid");
+    if (featured) {
+      var picks = ["stillwater-grace", "milo-finds-the-moon", "poems-for-the-quiet-hours"];
+      featured.innerHTML = DATA.projects.filter(function (p) { return picks.indexOf(p.slug) > -1; }).map(projectCard).join("");
+    }
+  };
+  renderFeatured();
 
   /* ---------- Portfolio page: filters + search ---------- */
+  var portfolioRender = null;
   var grid = document.getElementById("portfolioGrid");
   if (grid) {
     var currentFilter = "all", query = "";
@@ -91,9 +95,11 @@
       if (noResults) noResults.classList.toggle("show", list.length === 0);
       if (countEl) countEl.textContent = list.length + (list.length === 1 ? " project shown" : " projects shown");
     }
+    portfolioRender = renderPortfolio;
     document.querySelectorAll(".chip[data-filter]").forEach(function (chip) {
       chip.addEventListener("click", function () {
-        document.querySelectorAll(".chip[data-filter]").forEach(function (c) { c.classList.remove("active"); });
+        portfolioRender = renderPortfolio;
+    document.querySelectorAll(".chip[data-filter]").forEach(function (c) { c.classList.remove("active"); });
         chip.classList.add("active");
         currentFilter = chip.getAttribute("data-filter");
         renderPortfolio();
@@ -208,10 +214,64 @@
   if (latest) latest.innerHTML = DATA.articles.slice(0, 3).map(articleCard).join("");
 
   /* ---------- Related portfolio cards on service pages ---------- */
-  document.querySelectorAll("[data-portfolio-card]").forEach(function (card) {
+  function renderRelatedCards() {
+    document.querySelectorAll("[data-portfolio-card]").forEach(function (card) {
     var rp = DATA.projects.filter(function (x) { return x.slug === card.getAttribute("data-portfolio-card"); })[0];
     if (rp) card.innerHTML = '<a href="project-' + rp.slug + '.html" aria-label="View project: ' + rp.title + '">' + coverHTML(rp) + '</a><div class="book-meta"><div class="genre">' + rp.genreLabel + '</div><h3><a href="project-' + rp.slug + '.html">' + rp.title + '</a></h3><p>' + rp.short + '</p><span class="concept-tag">' + rp.status + '</span></div>';
-  });
+    });
+  }
+  renderRelatedCards();
+
+  /* ---------- Shared attachments builder ---------- */
+  function attachmentHTML(p) {
+    if (!p.attachments || !p.attachments.length) return "";
+    var attachItems = p.attachments.map(function (a) {
+      var url = a.url || "";
+      var isVideo = /\.(mp4|webm|mov)(\?|$)/i.test(url) || String(a.mime || "").indexOf("video") === 0;
+      var isImage = /\.(png|jpe?g|webp|gif)(\?|$)/i.test(url) || String(a.mime || "").indexOf("image") === 0;
+      var inner = isVideo ? '<video controls src="' + url + '"></video>'
+        : isImage ? '<img src="' + url + '" alt="">'
+        : '<p><a href="' + url + '" target="_blank" rel="noopener">Open or download file</a></p>';
+      return '<div class="attachment-item"><h3>' + (a.name || "Uploaded file") + '</h3>' + inner + '</div>';
+    }).join("");
+    return '<section class="section-tight" style="background:var(--paper);border-top:1px solid var(--line)"><div class="container"><div class="section-head"><div class="eyebrow">Book Files</div><h2 style="margin-top:16px">Sample pages, trailers, and more</h2></div><div class="attachments">' + attachItems + '</div></div></section>';
+  }
+
+  /* ---------- Live data refresh from the server (Neon) ---------- */
+  function patchStaticDetail(projects) {
+    var coverEl = document.querySelector(".project-cover .book-cover");
+    if (!coverEl) return;
+    var m = location.pathname.match(/project-([^/.]+)\.html/);
+    if (!m) return;
+    var found = null;
+    projects.forEach(function (x) { if (x.slug === m[1]) found = x; });
+    if (!found) return;
+    if (found.coverImageUrl) {
+      coverEl.innerHTML = '<img class="cover-img" src="' + found.coverImageUrl + '" alt="">';
+    }
+    if (found.attachments && found.attachments.length) {
+      var holder = document.createElement("div");
+      holder.innerHTML = attachmentHTML(found);
+      var layout = document.querySelector(".project-layout");
+      if (layout && layout.parentNode && holder.firstChild) {
+        layout.parentNode.insertBefore(holder.firstChild, layout.nextSibling);
+      }
+    }
+  }
+  function refreshProjectsFromApi() {
+    fetch("/api/projects", { headers: { "Accept": "application/json" } })
+      .then(function (r) { if (!r.ok) throw new Error("no api"); return r.json(); })
+      .then(function (projects) {
+        if (!Array.isArray(projects) || !projects.length) return;
+        DATA.projects = projects;
+        renderFeatured();
+        if (typeof portfolioRender === "function") portfolioRender();
+        renderRelatedCards();
+        patchStaticDetail(projects);
+      })
+      .catch(function () { /* static preview: keep built-in data */ });
+  }
+  refreshProjectsFromApi();
 
   /* ---------- Inquiry form ---------- */
   var form = document.getElementById("inquiryForm");
