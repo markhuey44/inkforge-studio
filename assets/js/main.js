@@ -55,8 +55,10 @@
 
   /* ---------- Book cover markup ---------- */
   function coverHTML(p) {
-    var imgTag = p.coverImageUrl ? '<img class="cover-img" src="' + p.coverImageUrl + '" alt="">' : '';
-    return '<div class="book-cover ' + p.coverClass + '">' + imgTag +
+    if (p.coverImageUrl) {
+      return '<div class="book-cover has-image ' + p.coverClass + '"><img class="cover-img" src="' + p.coverImageUrl + '" alt=""></div>';
+    }
+    return '<div class="book-cover ' + p.coverClass + '">' +
       '<div class="cover-top">' + p.coverTop + '</div>' +
       '<div><div class="cover-title">' + p.coverTitle + '</div></div>' +
       '<div class="cover-bottom">Inkforge Studio · Concept</div></div>';
@@ -259,6 +261,7 @@
     projects.forEach(function (x) { if (x.slug === m[1]) found = x; });
     if (!found) return;
     if (found.coverImageUrl) {
+      coverEl.classList.add("has-image");
       coverEl.innerHTML = '<img class="cover-img" src="' + found.coverImageUrl + '" alt="">';
     }
     if (found.attachments && found.attachments.length) {
