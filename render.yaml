@@ -15,6 +15,8 @@ services:
         value: production
       - key: ADMIN_PASSWORD
         generateValue: true
+      - key: DATABASE_URL
+        sync: false
       - key: DATA_DIR
         value: /var/data
       - key: EMAIL_TO

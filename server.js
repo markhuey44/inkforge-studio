@@ -29,6 +29,7 @@ function resolveDataDir() {
 }
 const DATA_DIR = resolveDataDir();
 const STORE_FILE = path.join(DATA_DIR, "store.json");
+const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 
 function seedProjects() {
   try {
@@ -43,16 +44,19 @@ function seedProjects() {
   }
 }
 
-let store;
-function loadStore() {
-  try {
-    const raw = fs.readFileSync(STORE_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed.projects) && Array.isArray(parsed.messages)) return parsed;
-  } catch (e) { /* first run */ }
-  return { projects: seedProjects(), messages: [] };
+let store = { projects: [], messages: [] };
+let dbSql = null;
+try {
+  if (process.env.DATABASE_URL) {
+    const { neon } = require("@neondatabase/serverless");
+    dbSql = neon(process.env.DATABASE_URL);
+  }
+} catch (e) {
+  console.error("Neon driver unavailable, falling back to file store:", e.message);
+  dbSql = null;
 }
-function saveStore() {
+
+function saveStoreFile() {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2), "utf8");
@@ -60,8 +64,48 @@ function saveStore() {
     console.error("Could not save store:", e.message);
   }
 }
-store = loadStore();
-saveStore();
+
+async function saveStore() {
+  if (dbSql) {
+    try {
+      await dbSql`UPDATE inkforge_store SET projects = ${JSON.stringify(store.projects)}::jsonb, messages = ${JSON.stringify(store.messages)}::jsonb WHERE id = 1`;
+      return;
+    } catch (e) {
+      console.error("Neon save failed, falling back to file store:", e.message);
+    }
+  }
+  saveStoreFile();
+}
+
+async function initStore() {
+  if (dbSql) {
+    try {
+      await dbSql`CREATE TABLE IF NOT EXISTS inkforge_store (id int PRIMARY KEY, projects jsonb NOT NULL, messages jsonb NOT NULL)`;
+      const rows = await dbSql`SELECT projects, messages FROM inkforge_store WHERE id = 1`;
+      if (rows.length) {
+        store = { projects: rows[0].projects || [], messages: rows[0].messages || [] };
+      } else {
+        store = { projects: seedProjects(), messages: [] };
+        await dbSql`INSERT INTO inkforge_store (id, projects, messages) VALUES (1, ${JSON.stringify(store.projects)}::jsonb, ${JSON.stringify(store.messages)}::jsonb)`;
+      }
+      console.log("Using Neon Postgres store (DATABASE_URL set).");
+      return;
+    } catch (e) {
+      console.error("Neon init failed, falling back to file store:", e.message);
+      dbSql = null;
+    }
+  }
+  try {
+    const raw = fs.readFileSync(STORE_FILE, "utf8");
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed.projects) && Array.isArray(parsed.messages)) {
+      store = parsed;
+      return;
+    }
+  } catch (e) { /* first run */ }
+  store = { projects: seedProjects(), messages: [] };
+  saveStoreFile();
+}
 
 /* ---------- Helpers ---------- */
 function sendJSON(res, status, obj) {
@@ -69,13 +113,14 @@ function sendJSON(res, status, obj) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   res.end(body);
 }
-function readJSONBody(req) {
+function readJSONBody(req, limitBytes) {
+  const maxBytes = limitBytes || 1024 * 1024;
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > 1024 * 1024) { reject(new Error("Payload too large")); req.destroy(); return; }
+      if (size > maxBytes) { reject(new Error("Payload too large")); req.destroy(); return; }
       chunks.push(chunk);
     });
     req.on("end", () => {
@@ -190,7 +235,7 @@ async function handleAPI(req, res, pathname) {
   const method = req.method || "GET";
 
   if (pathname === "/api/health" && method === "GET") {
-    return sendJSON(res, 200, { ok: true, api: true, service: "inkforge-studio", time: new Date().toISOString() });
+    return sendJSON(res, 200, { ok: true, api: true, service: "inkforge-studio", storage: dbSql ? "neon-postgres" : "file", time: new Date().toISOString() });
   }
   if (pathname === "/api/projects" && method === "GET") {
     return sendJSON(res, 200, store.projects);
@@ -222,7 +267,7 @@ async function handleAPI(req, res, pathname) {
     }
     store.messages.unshift(msg);
     store.messages = store.messages.slice(0, 500);
-    saveStore();
+    await saveStore();
     notifyByEmail(msg).catch(() => {});
     return sendJSON(res, 201, { ok: true, id: msg.id });
   }
@@ -247,6 +292,35 @@ async function handleAPI(req, res, pathname) {
     return sendJSON(res, 200, { ok: true, authenticated: true });
   }
 
+  if (pathname === "/api/admin/uploads" && method === "POST") {
+    if (!requireAuth(req, res)) return;
+    let body;
+    try { body = await readJSONBody(req, 30 * 1024 * 1024); } catch (e) { return sendJSON(res, 400, { ok: false, error: "Upload could not be read. Please try a smaller file (max 25MB)." }); }
+    const ALLOWED = {
+      ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+      ".pdf": "application/pdf", ".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
+      ".mp3": "audio/mpeg", ".zip": "application/zip", ".txt": "text/plain",
+    };
+    const originalName = String(body.name || "upload").trim() || "upload";
+    const ext = path.extname(originalName).toLowerCase();
+    if (!ALLOWED[ext]) return sendJSON(res, 400, { ok: false, error: "That file type is not allowed. Please upload PNG, JPG, PDF, MP4 or similar book files." });
+    let encoded = String(body.data || "");
+    if (encoded.includes(",")) encoded = encoded.split(",").pop();
+    let buffer;
+    try { buffer = Buffer.from(encoded, "base64"); } catch (e) { return sendJSON(res, 400, { ok: false, error: "File data was invalid." }); }
+    if (!buffer.length) return sendJSON(res, 400, { ok: false, error: "The file appears to be empty." });
+    if (buffer.length > 25 * 1024 * 1024) return sendJSON(res, 413, { ok: false, error: "That file is larger than 25MB. Please upload a smaller file." });
+    const baseName = slugify(path.basename(originalName, ext)) || "file";
+    const storedName = crypto.randomBytes(8).toString("hex") + "-" + baseName + ext;
+    try {
+      fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+      fs.writeFileSync(path.join(UPLOAD_DIR, storedName), buffer);
+    } catch (e) {
+      return sendJSON(res, 500, { ok: false, error: "The server could not save the file." });
+    }
+    return sendJSON(res, 201, { ok: true, url: "/uploads/" + storedName, name: originalName, size: buffer.length, mime: ALLOWED[ext] });
+  }
+
   const projectMatch = pathname.match(/^\/api\/admin\/projects(?:\/(.+))?$/);
   if (projectMatch) {
     if (!requireAuth(req, res)) return;
@@ -258,7 +332,7 @@ async function handleAPI(req, res, pathname) {
       if (!String(body.title || "").trim()) return sendJSON(res, 400, { ok: false, error: "A project title is required." });
       const record = normalizeProject(body, uniqueSlug(slugify(body.title), store.projects, ""));
       store.projects.unshift(record);
-      saveStore();
+      await saveStore();
       return sendJSON(res, 201, record);
     }
     const existing = store.projects.filter((p) => p.slug === slug)[0];
@@ -269,12 +343,12 @@ async function handleAPI(req, res, pathname) {
       if (!String(body.title || "").trim()) return sendJSON(res, 400, { ok: false, error: "A project title is required." });
       const record = normalizeProject(body, slug);
       store.projects = store.projects.map((p) => (p.slug === slug ? record : p));
-      saveStore();
+      await saveStore();
       return sendJSON(res, 200, record);
     }
     if (method === "DELETE") {
       store.projects = store.projects.filter((p) => p.slug !== slug);
-      saveStore();
+      await saveStore();
       return sendJSON(res, 200, { ok: true });
     }
     return sendJSON(res, 405, { ok: false, error: "Method not allowed." });
@@ -291,12 +365,12 @@ async function handleAPI(req, res, pathname) {
       let body = {};
       try { body = await readJSONBody(req); } catch (e) { body = {}; }
       existing.read = typeof body.read === "boolean" ? body.read : !existing.read;
-      saveStore();
+      await saveStore();
       return sendJSON(res, 200, existing);
     }
     if (method === "DELETE") {
       store.messages = store.messages.filter((m) => m.id !== id);
-      saveStore();
+      await saveStore();
       return sendJSON(res, 200, { ok: true });
     }
     return sendJSON(res, 405, { ok: false, error: "Method not allowed." });
@@ -322,6 +396,13 @@ function normalizeProject(body, slug) {
     interiorNote: String(body.interiorNote || "").trim(),
     before: linesFrom(body.before),
     after: linesFrom(body.after),
+    coverImageUrl: String(body.coverImageUrl || "").trim(),
+    attachments: Array.isArray(body.attachments) ? body.attachments.filter((a) => a && a.url).map((a) => ({
+      name: String(a.name || "File").trim(),
+      url: String(a.url || "").trim(),
+      size: Number(a.size || 0),
+      mime: String(a.mime || "").trim(),
+    })) : [],
   };
 }
 
@@ -338,10 +419,30 @@ const MIME = {
   ".xml": "application/xml; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
   ".ico": "image/x-icon",
+  ".webp": "image/webp",
+  ".pdf": "application/pdf",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".mp3": "audio/mpeg",
+  ".zip": "application/zip",
 };
 
 function serveStatic(req, res, pathname) {
   let urlPath = decodeURIComponent(pathname);
+  if (urlPath.startsWith("/uploads/")) {
+    const uploadName = path.basename(urlPath);
+    const uploadPath = path.join(UPLOAD_DIR, uploadName);
+    return fs.stat(uploadPath, (err, stats) => {
+      if (err || !stats.isFile()) {
+        res.writeHead(404, { "Content-Type": "text/plain" });
+        return res.end("Not found");
+      }
+      const ext = path.extname(uploadPath).toLowerCase();
+      res.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream", "Cache-Control": "public, max-age=86400" });
+      fs.createReadStream(uploadPath).pipe(res);
+    });
+  }
   if (urlPath === "/admin" || urlPath === "/admin/") urlPath = "/admin.html";
   if (urlPath.endsWith("/")) urlPath += "index.html";
   const filePath = path.join(ROOT, urlPath);
@@ -385,10 +486,13 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log("Inkforge Studio listening on port " + PORT);
-  console.log("Data directory: " + DATA_DIR);
-  if (!process.env.ADMIN_PASSWORD) {
-    console.log("ADMIN_PASSWORD is not set. Local demo password is enabled only outside production.");
-  }
-});
+(async function start() {
+  await initStore();
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log("Inkforge Studio listening on port " + PORT);
+    console.log("Storage: " + (dbSql ? "Neon Postgres" : "file (" + DATA_DIR + ")"));
+    if (!process.env.ADMIN_PASSWORD) {
+      console.log("ADMIN_PASSWORD is not set. Local demo password is enabled only outside production.");
+    }
+  });
+})();
